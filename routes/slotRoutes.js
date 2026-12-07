@@ -1,5 +1,10 @@
 const express = require('express');
+const { getAllSlots, getSlotById } = require('../controllers/slotController');
+
 const router = express.Router();
 
-// Slot routes will be added here
+// Map slot paths to controller functions
+router.get('/', getAllSlots);
+router.get('/:id', getSlotById);
+
 module.exports = router;
