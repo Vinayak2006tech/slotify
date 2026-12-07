@@ -1,8 +1,15 @@
 const express = require('express');
+const logger = require('./middleware/logger');
 const slotRoutes = require('./routes/slotRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Parse incoming JSON request bodies
+app.use(express.json());
+
+// Log every incoming request before routes
+app.use(logger);
 
 // Root route: API health / welcome message
 app.get('/', (req, res) => {
