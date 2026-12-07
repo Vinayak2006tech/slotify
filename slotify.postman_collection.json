@@ -1,0 +1,207 @@
+{
+  "info": {
+    "name": "Slotify API",
+    "description": "Postman collection for the Slotify slot-based booking system API, including success and error test cases.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    }
+  ],
+  "item": [
+    {
+      "name": "Welcome / Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/",
+          "host": ["{{baseUrl}}"],
+          "path": [""]
+        }
+      }
+    },
+    {
+      "name": "Get All Slots",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/slots",
+          "host": ["{{baseUrl}}"],
+          "path": ["slots"]
+        }
+      }
+    },
+    {
+      "name": "Get Slot by ID (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/slots/1",
+          "host": ["{{baseUrl}}"],
+          "path": ["slots", "1"]
+        }
+      }
+    },
+    {
+      "name": "Get Slot by ID - Not Found (404)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/slots/999",
+          "host": ["{{baseUrl}}"],
+          "path": ["slots", "999"]
+        }
+      }
+    },
+    {
+      "name": "Get Slot by ID - Invalid ID (400)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/slots/abc",
+          "host": ["{{baseUrl}}"],
+          "path": ["slots", "abc"]
+        }
+      }
+    },
+    {
+      "name": "Create Slot (201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2026-12-15\",\n  \"time\": \"16:00\",\n  \"duration\": 45\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/slots",
+          "host": ["{{baseUrl}}"],
+          "path": ["slots"]
+        }
+      }
+    },
+    {
+      "name": "Create Slot - Empty Body (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/slots",
+          "host": ["{{baseUrl}}"],
+          "path": ["slots"]
+        }
+      }
+    },
+    {
+      "name": "Create Slot - Invalid Input (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2026-02-30\",\n  \"time\": \"25:99\",\n  \"duration\": -10\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/slots",
+          "host": ["{{baseUrl}}"],
+          "path": ["slots"]
+        }
+      }
+    },
+    {
+      "name": "Create Slot - Duplicate Date & Time (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2026-12-10\",\n  \"time\": \"09:00\",\n  \"duration\": 30\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/slots",
+          "host": ["{{baseUrl}}"],
+          "path": ["slots"]
+        }
+      }
+    },
+    {
+      "name": "Delete Slot (200)",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/slots/1",
+          "host": ["{{baseUrl}}"],
+          "path": ["slots", "1"]
+        }
+      }
+    },
+    {
+      "name": "Delete Slot - Not Found (404)",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/slots/999",
+          "host": ["{{baseUrl}}"],
+          "path": ["slots", "999"]
+        }
+      }
+    },
+    {
+      "name": "Delete Slot - Invalid ID (400)",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/slots/abc",
+          "host": ["{{baseUrl}}"],
+          "path": ["slots", "abc"]
+        }
+      }
+    },
+    {
+      "name": "Unknown Route (404)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/unknown",
+          "host": ["{{baseUrl}}"],
+          "path": ["unknown"]
+        }
+      }
+    }
+  ]
+}
