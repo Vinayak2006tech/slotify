@@ -1,6 +1,6 @@
-# Slotify API
+# Slotify — Week 2 (MongoDB + Mongoose + Web UI)
 
-A beginner-friendly, in-memory slot-based booking system REST API built with Node.js and Express.js.
+A persistent slot-based booking system built with Node.js, Express, MongoDB (Mongoose), and a modern dark-theme glassmorphism Web UI.
 
 ## Setup Steps
 
@@ -12,7 +12,17 @@ A beginner-friendly, in-memory slot-based booking system REST API built with Nod
    ```bash
    npm install
    ```
-3. **Start the server:**
+3. **Configure environment variables:**
+   Copy `.env.example` to `.env` and fill in your MongoDB connection string:
+   ```bash
+   cp .env.example .env
+   ```
+   | Variable | Description | Example |
+   | :--- | :--- | :--- |
+   | `PORT` | Port the Express server listens on | `3000` |
+   | `MONGO_URI` | MongoDB Atlas or local connection string | `mongodb+srv://user:pass@cluster.mongodb.net/slotify` |
+
+4. **Start the server:**
    - Production mode:
      ```bash
      npm start
@@ -21,169 +31,104 @@ A beginner-friendly, in-memory slot-based booking system REST API built with Nod
      ```bash
      npm run dev
      ```
-4. The server runs on `http://localhost:3000` by default (or `process.env.PORT` if set).
+   The server connects to MongoDB first (`MongoDB connected: <host>`), then serves both the API and the Web UI at `http://localhost:3000`.
 
 ## Project Structure
 
 ```text
 slotify/
-├── index.js                          # Express app setup, middleware, root & error handlers
-├── routes/
-│   └── slotRoutes.js                 # Route definitions mapped to controller functions
+├── config/
+│   └── db.js                         # Mongoose connection helper
+├── models/
+│   └── Slot.js                       # Mongoose Slot schema & model
 ├── controllers/
-│   └── slotController.js             # Request validation and slot business logic
-├── data/
-│   └── slots.js                      # In-memory array of sample slots
+│   └── slotController.js             # Async CRUD handlers & validation
+├── routes/
+│   └── slotRoutes.js                 # /slots REST route mappings
 ├── middleware/
-│   └── logger.js                     # Request logger ([timestamp] METHOD URL)
-├── slotify.postman_collection.json   # Postman collection for all endpoints & error cases
-├── package.json
-├── .gitignore
+│   ├── logger.js                     # Request logger ([timestamp] METHOD URL)
+│   └── errorHandler.js               # Global JSON { message } error handler
+├── public/
+│   ├── index.html                    # Glassmorphism Web UI
+│   ├── style.css                     # Dark theme, 3D tilt cards, animations
+│   └── app.js                        # Vanilla JS Fetch API client
+├── index.js                          # Express entrypoint
+├── .env.example                      # Environment variable template
+├── .gitignore                        # Excludes .env and node_modules
+├── slotify.postman_collection.json   # Postman collection for all 5 CRUD routes
 └── README.md
 ```
 
-## API Documentation
+## API Endpoints
 
-### 1. Welcome / Health Check
-- **Endpoint:** `GET /`
-- **Sample Request:**
-  ```bash
-  curl http://localhost:3000/
-  ```
-- **Response (`200 OK`):**
-  ```json
-  {
-    "message": "Welcome to Slotify API",
-    "version": "1.0.0"
-  }
-  ```
+| Method | Endpoint | Description | Success | Error Codes |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api` | API health / welcome message | `200` | — |
+| `GET` | `/slots` | List all slots sorted by date & time | `200` | `500` |
+| `GET` | `/slots/:id` | Get a single slot by ObjectId | `200` | `400`, `404` |
+| `POST` | `/slots` | Create a new slot | `201` | `400` |
+| `PUT` | `/slots/:id` | Update slot fields or booking status | `200` | `400`, `404` |
+| `DELETE` | `/slots/:id` | Delete a slot by ObjectId | `200` | `400`, `404` |
 
----
+### Sample Requests & Responses
 
-### 2. Get All Slots
-- **Endpoint:** `GET /slots`
-- **Sample Request:**
-  ```bash
-  curl http://localhost:3000/slots
-  ```
-- **Response (`200 OK`):**
-  ```json
-  [
-    {
-      "id": 1,
-      "date": "2026-12-10",
-      "time": "09:00",
-      "duration": 30,
-      "isBooked": false
-    },
-    {
-      "id": 2,
-      "date": "2026-12-10",
-      "time": "10:00",
-      "duration": 60,
-      "isBooked": true
-    }
-  ]
-  ```
-
----
-
-### 3. Get Slot by ID
-- **Endpoint:** `GET /slots/:id`
-- **Sample Request:**
-  ```bash
-  curl http://localhost:3000/slots/1
-  ```
-- **Response (`200 OK`):**
-  ```json
-  {
-    "id": 1,
-    "date": "2026-12-10",
-    "time": "09:00",
-    "duration": 30,
-    "isBooked": false
-  }
-  ```
-- **Error Responses:**
-  - `400 Bad Request` (non-numeric ID):
-    ```json
-    {
-      "error": "Invalid slot ID. ID must be a positive number."
-    }
-    ```
-  - `404 Not Found` (ID does not exist):
-    ```json
-    {
-      "error": "Slot not found"
-    }
-    ```
-
----
-
-### 4. Create a New Slot
-- **Endpoint:** `POST /slots`
-- **Required Body:** `date` (`YYYY-MM-DD`), `time` (`HH:MM`), `duration` (positive number in minutes)
-- **Sample Request:**
+- **Create a Slot (`POST /slots`):**
   ```bash
   curl -X POST http://localhost:3000/slots \
     -H "Content-Type: application/json" \
-    -d '{"date": "2026-12-15", "time": "16:00", "duration": 45}'
+    -d '{"date":"2026-12-20","time":"10:00","duration":30}'
   ```
-- **Response (`201 Created`):**
+  Response (`201 Created`):
   ```json
   {
-    "id": 7,
-    "date": "2026-12-15",
-    "time": "16:00",
-    "duration": 45,
-    "isBooked": false
+    "_id": "675d1a2b3c4d5e6f7a8b9c0d",
+    "date": "2026-12-20",
+    "time": "10:00",
+    "duration": 30,
+    "isBooked": false,
+    "createdAt": "2026-12-14T16:58:00.000Z"
   }
   ```
-- **Error Responses (`400 Bad Request`):**
-  - Missing fields or empty body:
-    ```json
-    {
-      "error": "Missing required fields: date, time, and duration are all required."
-    }
-    ```
-  - Duplicate date and time:
-    ```json
-    {
-      "error": "A slot already exists for 2026-12-15 at 16:00."
-    }
-    ```
 
----
-
-### 5. Delete a Slot
-- **Endpoint:** `DELETE /slots/:id`
-- **Sample Request:**
+- **Update a Slot (`PUT /slots/:id`):**
   ```bash
-  curl -X DELETE http://localhost:3000/slots/1
+  curl -X PUT http://localhost:3000/slots/675d1a2b3c4d5e6f7a8b9c0d \
+    -H "Content-Type: application/json" \
+    -d '{"isBooked":true,"duration":45}'
   ```
-- **Response (`200 OK`):**
+  Response (`200 OK`):
+  ```json
+  {
+    "_id": "675d1a2b3c4d5e6f7a8b9c0d",
+    "date": "2026-12-20",
+    "time": "10:00",
+    "duration": 45,
+    "isBooked": true,
+    "createdAt": "2026-12-14T16:58:00.000Z"
+  }
+  ```
+
+- **Delete a Slot (`DELETE /slots/:id`):**
+  ```bash
+  curl -X DELETE http://localhost:3000/slots/675d1a2b3c4d5e6f7a8b9c0d
+  ```
+  Response (`200 OK`):
   ```json
   {
     "message": "Slot deleted successfully",
     "slot": {
-      "id": 1,
-      "date": "2026-12-10",
-      "time": "09:00",
-      "duration": 30,
-      "isBooked": false
+      "_id": "675d1a2b3c4d5e6f7a8b9c0d",
+      "date": "2026-12-20",
+      "time": "10:00",
+      "duration": 45,
+      "isBooked": true
     }
   }
   ```
-- **Error Responses:**
-  - `400 Bad Request` (non-numeric ID):
-    ```json
-    {
-      "error": "Invalid slot ID. ID must be a positive number."
-    }
-    ```
-  - `404 Not Found` (ID does not exist):
-    ```json
-    {
-      "error": "Slot not found"
-    }
-    ```
+
+## UI Screenshots
+
+> Open `http://localhost:3000` in your browser to view the Slotify Web UI:
+> - **Dashboard & Stats Bar:** Live Total, Available, and Booked counters.
+> - **Create Slot Form:** Date picker, time picker, duration input, and inline validation.
+> - **3D Glassmorphism Slot Cards:** Status badges, one-click Booked/Available toggle, Edit modal, and Delete confirmation modal.
