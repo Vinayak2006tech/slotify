@@ -1,16 +1,5 @@
-const slots = require('../data/slots');
-
-/**
- * Parses and validates a route :id parameter as a positive integer.
- * Returns null if the value is not a valid positive integer string.
- */
-function parseSlotId(rawId) {
-  if (!/^\d+$/.test(rawId)) {
-    return null;
-  }
-  const id = Number(rawId);
-  return id > 0 ? id : null;
-}
+const mongoose = require('mongoose');
+const Slot = require('../models/Slot');
 
 /**
  * Validates that a date string matches YYYY-MM-DD and is a real calendar date.
@@ -36,109 +25,194 @@ function isValidTime(timeStr) {
 }
 
 /**
- * GET /slots
- * Return all available and booked slots.
+ * Validates slot fields for create (all required) or update (partial allowed).
+ * Returns an error message string if invalid, or null if valid.
  */
-function getAllSlots(req, res) {
-  res.status(200).json(slots);
+function validateSlotInput(body, { requireAll = true } = {}) {
+  const { date, time, duration, isBooked } = body || {};
+
+  if (requireAll && (!date || !time || duration === undefined || duration === null)) {
+    return 'Missing required fields: date, time, and duration are required.';
+  }
+
+  if (date !== undefined && !isValidDate(date)) {
+    return 'Invalid date. Expected a valid calendar date in YYYY-MM-DD format.';
+  }
+
+  if (time !== undefined && !isValidTime(time)) {
+    return 'Invalid time. Expected 24-hour HH:MM format (e.g. 09:30 or 14:00).';
+  }
+
+  if (duration !== undefined) {
+    if (typeof duration !== 'number' || !Number.isFinite(duration) || duration < 1) {
+      return 'Invalid duration. Duration must be a number of at least 1 minute.';
+    }
+  }
+
+  if (isBooked !== undefined && typeof isBooked !== 'boolean') {
+    return 'Invalid isBooked value. Expected a boolean.';
+  }
+
+  return null;
+}
+
+/**
+ * GET /slots
+ * Return all slots from MongoDB, sorted by date and time ascending.
+ */
+async function getAllSlots(req, res, next) {
+  try {
+    const slots = await Slot.find().sort({ date: 1, time: 1 });
+    return res.status(200).json(slots);
+  } catch (err) {
+    return next(err);
+  }
 }
 
 /**
  * GET /slots/:id
- * Return a single slot by its numeric ID.
+ * Return a single slot by its MongoDB ObjectId.
  */
-function getSlotById(req, res) {
-  const id = parseSlotId(req.params.id);
-  if (id === null) {
-    return res.status(400).json({ error: 'Invalid slot ID. ID must be a positive number.' });
-  }
+async function getSlotById(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ message: 'Invalid slot ID format' });
+    }
 
-  const slot = slots.find((item) => item.id === id);
-  if (!slot) {
-    return res.status(404).json({ error: 'Slot not found' });
-  }
+    const slot = await Slot.findById(id);
+    if (!slot) {
+      return res.status(404).json({ message: 'Slot not found' });
+    }
 
-  return res.status(200).json(slot);
+    return res.status(200).json(slot);
+  } catch (err) {
+    return next(err);
+  }
 }
 
 /**
  * POST /slots
- * Create a new booking slot after validating input and checking for duplicates.
+ * Validate request body and create a new slot in MongoDB.
  */
-function createSlot(req, res) {
-  const { date, time, duration } = req.body || {};
+async function createSlot(req, res, next) {
+  try {
+    const validationError = validateSlotInput(req.body, { requireAll: true });
+    if (validationError) {
+      return res.status(400).json({ message: validationError });
+    }
 
-  if (!date || !time || duration === undefined || duration === null) {
-    return res.status(400).json({
-      error: 'Missing required fields: date, time, and duration are all required.',
+    const { date, time, duration, isBooked } = req.body;
+
+    // Prevent duplicate slots on the same date and time
+    const existing = await Slot.findOne({ date, time });
+    if (existing) {
+      return res.status(400).json({
+        message: `A slot already exists for ${date} at ${time}.`,
+      });
+    }
+
+    const slot = await Slot.create({
+      date,
+      time,
+      duration,
+      isBooked: typeof isBooked === 'boolean' ? isBooked : false,
     });
-  }
 
-  if (!isValidDate(date)) {
-    return res.status(400).json({
-      error: 'Invalid date. Expected a valid calendar date in YYYY-MM-DD format.',
+    return res.status(201).json(slot);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * PUT /slots/:id
+ * Update an existing slot by its MongoDB ObjectId.
+ */
+async function updateSlot(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ message: 'Invalid slot ID format' });
+    }
+
+    if (!req.body || Object.keys(req.body).length === 0) {
+      return res.status(400).json({ message: 'Request body cannot be empty' });
+    }
+
+    const validationError = validateSlotInput(req.body, { requireAll: false });
+    if (validationError) {
+      return res.status(400).json({ message: validationError });
+    }
+
+    const existing = await Slot.findById(id);
+    if (!existing) {
+      return res.status(404).json({ message: 'Slot not found' });
+    }
+
+    const updates = {};
+    if (req.body.date !== undefined) updates.date = req.body.date;
+    if (req.body.time !== undefined) updates.time = req.body.time;
+    if (req.body.duration !== undefined) updates.duration = req.body.duration;
+    if (req.body.isBooked !== undefined) updates.isBooked = req.body.isBooked;
+
+    const targetDate = updates.date ?? existing.date;
+    const targetTime = updates.time ?? existing.time;
+
+    // Ensure updated date/time does not collide with another slot
+    if (updates.date !== undefined || updates.time !== undefined) {
+      const duplicate = await Slot.findOne({
+        date: targetDate,
+        time: targetTime,
+        _id: { $ne: id },
+      });
+      if (duplicate) {
+        return res.status(400).json({
+          message: `A slot already exists for ${targetDate} at ${targetTime}.`,
+        });
+      }
+    }
+
+    const updatedSlot = await Slot.findByIdAndUpdate(id, updates, {
+      new: true,
+      runValidators: true,
     });
+
+    return res.status(200).json(updatedSlot);
+  } catch (err) {
+    return next(err);
   }
-
-  if (!isValidTime(time)) {
-    return res.status(400).json({
-      error: 'Invalid time. Expected 24-hour HH:MM format (e.g. 09:30 or 14:00).',
-    });
-  }
-
-  if (typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0) {
-    return res.status(400).json({
-      error: 'Invalid duration. Duration must be a positive number (in minutes).',
-    });
-  }
-
-  // Prevent duplicate slots on the exact same date and time
-  const duplicate = slots.find((item) => item.date === date && item.time === time);
-  if (duplicate) {
-    return res.status(400).json({
-      error: `A slot already exists for ${date} at ${time}.`,
-    });
-  }
-
-  // Auto-generate ID as max existing ID + 1
-  const maxId = slots.reduce((max, item) => (item.id > max ? item.id : max), 0);
-  const newSlot = {
-    id: maxId + 1,
-    date,
-    time,
-    duration,
-    isBooked: false,
-  };
-
-  slots.push(newSlot);
-  return res.status(201).json(newSlot);
 }
 
 /**
  * DELETE /slots/:id
- * Remove a slot by its numeric ID.
+ * Delete a slot by its MongoDB ObjectId.
  */
-function deleteSlot(req, res) {
-  const id = parseSlotId(req.params.id);
-  if (id === null) {
-    return res.status(400).json({ error: 'Invalid slot ID. ID must be a positive number.' });
-  }
+async function deleteSlot(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ message: 'Invalid slot ID format' });
+    }
 
-  const index = slots.findIndex((item) => item.id === id);
-  if (index === -1) {
-    return res.status(404).json({ error: 'Slot not found' });
-  }
+    const deletedSlot = await Slot.findByIdAndDelete(id);
+    if (!deletedSlot) {
+      return res.status(404).json({ message: 'Slot not found' });
+    }
 
-  const [deletedSlot] = slots.splice(index, 1);
-  return res.status(200).json({
-    message: 'Slot deleted successfully',
-    slot: deletedSlot,
-  });
+    return res.status(200).json({
+      message: 'Slot deleted successfully',
+      slot: deletedSlot,
+    });
+  } catch (err) {
+    return next(err);
+  }
 }
 
 module.exports = {
   getAllSlots,
   getSlotById,
   createSlot,
+  updateSlot,
   deleteSlot,
 };
