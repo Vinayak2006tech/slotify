@@ -21,6 +21,11 @@ function errorHandler(err, req, res, next) {
     return res.status(400).json({ message: 'Invalid slot ID format' });
   }
 
+  // Handle MongoDB duplicate key errors (e.g. unique email)
+  if (err.code === 11000) {
+    return res.status(409).json({ message: 'Duplicate field value entered' });
+  }
+
   const statusCode = err.status || 500;
   return res.status(statusCode).json({
     message: err.message || 'Internal Server Error',

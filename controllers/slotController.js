@@ -117,6 +117,7 @@ async function createSlot(req, res, next) {
       time,
       duration,
       isBooked: typeof isBooked === 'boolean' ? isBooked : false,
+      createdBy: req.user ? req.user._id : undefined,
     });
 
     return res.status(201).json(slot);

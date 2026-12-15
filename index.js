@@ -6,6 +6,7 @@ const cors = require('cors');
 const connectDB = require('./config/db');
 const logger = require('./middleware/logger');
 const errorHandler = require('./middleware/errorHandler');
+const authRoutes = require('./routes/auth');
 const slotRoutes = require('./routes/slotRoutes');
 
 const app = express();
@@ -29,7 +30,8 @@ app.get('/api', (req, res) => {
   });
 });
 
-// Mount slot routes at /slots
+// Mount auth and slot routes
+app.use('/auth', authRoutes);
 app.use('/slots', slotRoutes);
 
 // 404 handler for any route that does not match above

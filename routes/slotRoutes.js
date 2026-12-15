@@ -6,14 +6,17 @@ const {
   updateSlot,
   deleteSlot,
 } = require('../controllers/slotController');
+const { protect } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-// Map slot paths to controller functions
+// Public read routes
 router.get('/', getAllSlots);
 router.get('/:id', getSlotById);
-router.post('/', createSlot);
-router.put('/:id', updateSlot);
-router.delete('/:id', deleteSlot);
+
+// Protected write routes
+router.post('/', protect, createSlot);
+router.put('/:id', protect, updateSlot);
+router.delete('/:id', protect, deleteSlot);
 
 module.exports = router;
