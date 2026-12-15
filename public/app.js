@@ -1,7 +1,10 @@
 const API_BASE = '/slots';
+const AUTH_BASE = '/auth';
+const TOKEN_KEY = 'slotify_token';
 
 // Application state
 let allSlots = [];
+let currentUser = null;
 let currentFilter = 'all';
 let currentSort = 'asc';
 let pendingDeleteId = null;
@@ -16,6 +19,16 @@ const refreshBtn = document.getElementById('refreshBtn');
 const statTotal = document.getElementById('statTotal');
 const statAvailable = document.getElementById('statAvailable');
 const statBooked = document.getElementById('statBooked');
+
+const authGuestControls = document.getElementById('authGuestControls');
+const authUserControls = document.getElementById('authUserControls');
+const currentUserName = document.getElementById('currentUserName');
+const openLoginBtn = document.getElementById('openLoginBtn');
+const openRegisterBtn = document.getElementById('openRegisterBtn');
+const logoutBtn = document.getElementById('logoutBtn');
+const authHintBanner = document.getElementById('authHintBanner');
+const hintLoginBtn = document.getElementById('hintLoginBtn');
+const createSection = document.getElementById('createSection');
 
 const createForm = document.getElementById('createForm');
 const createDate = document.getElementById('createDate');
@@ -38,7 +51,36 @@ const editSaveBtn = document.getElementById('editSaveBtn');
 const deleteModal = document.getElementById('deleteModal');
 const deleteSlotSummary = document.getElementById('deleteSlotSummary');
 const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+
+const authModal = document.getElementById('authModal');
+const authModalTitle = document.getElementById('authModalTitle');
+const tabLogin = document.getElementById('tabLogin');
+const tabRegister = document.getElementById('tabRegister');
+const loginForm = document.getElementById('loginForm');
+const loginEmail = document.getElementById('loginEmail');
+const loginPassword = document.getElementById('loginPassword');
+const loginSubmitBtn = document.getElementById('loginSubmitBtn');
+const registerForm = document.getElementById('registerForm');
+const registerName = document.getElementById('registerName');
+const registerEmail = document.getElementById('registerEmail');
+const registerPassword = document.getElementById('registerPassword');
+const registerSubmitBtn = document.getElementById('registerSubmitBtn');
+
 const toastContainer = document.getElementById('toastContainer');
+
+function getToken() {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+function setToken(token) {
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+function clearAuthSession() {
+  localStorage.removeItem(TOKEN_KEY);
+  currentUser = null;
+  updateAuthUI();
+}
 
 /**
  * Show a temporary toast notification.
@@ -55,19 +97,66 @@ function showToast(message, type = 'success') {
 }
 
 /**
- * Wrapper around fetch that parses JSON and throws a readable Error on failure.
+ * Open the Auth modal switched to either 'login' or 'register'.
+ */
+function openAuthModal(mode = 'login') {
+  const isLogin = mode === 'login';
+  authModalTitle.textContent = isLogin ? 'Welcome Back' : 'Create Account';
+  tabLogin.classList.toggle('active', isLogin);
+  tabRegister.classList.toggle('active', !isLogin);
+  tabLogin.setAttribute('aria-selected', String(isLogin));
+  tabRegister.setAttribute('aria-selected', String(!isLogin));
+  loginForm.classList.toggle('hidden', !isLogin);
+  registerForm.classList.toggle('hidden', isLogin);
+  authModal.classList.remove('hidden');
+}
+
+/**
+ * Sync header, create form, hint banner, and card action visibility with auth state.
+ */
+function updateAuthUI() {
+  const isLoggedIn = Boolean(currentUser);
+  authGuestControls.classList.toggle('hidden', isLoggedIn);
+  authUserControls.classList.toggle('hidden', !isLoggedIn);
+  createSection.classList.toggle('hidden', !isLoggedIn);
+  authHintBanner.classList.toggle('hidden', isLoggedIn);
+
+  if (isLoggedIn) {
+    currentUserName.textContent = currentUser.name;
+  }
+
+  renderSlots();
+}
+
+/**
+ * Wrapper around fetch that attaches Bearer token, parses JSON, and handles 401s.
  */
 async function apiRequest(url, options = {}) {
-  const response = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
+  const token = getToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, { ...options, headers });
 
   let payload = null;
   try {
     payload = await response.json();
   } catch {
     payload = null;
+  }
+
+  if (response.status === 401 && !url.startsWith(`${AUTH_BASE}/login`) && !url.startsWith(`${AUTH_BASE}/register`)) {
+    clearAuthSession();
+    if (!options.silent401) {
+      showToast((payload && payload.message) || 'Session expired. Please login.', 'error');
+      openAuthModal('login');
+    }
+    throw new Error((payload && payload.message) || 'Not authorized');
   }
 
   if (!response.ok) {
@@ -108,32 +197,30 @@ function updateStats() {
   statBooked.textContent = booked;
 }
 
+function setFieldError(input, errId, msg) {
+  const errEl = document.getElementById(errId);
+  errEl.textContent = msg;
+  input.classList.toggle('invalid', Boolean(msg));
+  return !msg;
+}
+
 /**
  * Validate date, time, and duration inputs and display inline errors.
  */
 function validateFields({ dateEl, timeEl, durationEl, dateErrId, timeErrId, durationErrId }) {
-  let valid = true;
-
-  const setErr = (input, errId, msg) => {
-    const errEl = document.getElementById(errId);
-    errEl.textContent = msg;
-    input.classList.toggle('invalid', Boolean(msg));
-    if (msg) valid = false;
-  };
-
   const dateVal = dateEl.value.trim();
   const timeVal = timeEl.value.trim();
   const durationVal = Number(durationEl.value);
 
-  setErr(dateEl, dateErrId, /^\d{4}-\d{2}-\d{2}$/.test(dateVal) ? '' : 'Please select a valid date.');
-  setErr(timeEl, timeErrId, /^([01]\d|2[0-3]):[0-5]\d$/.test(timeVal) ? '' : 'Please select a valid time.');
-  setErr(
+  const okDate = setFieldError(dateEl, dateErrId, /^\d{4}-\d{2}-\d{2}$/.test(dateVal) ? '' : 'Please select a valid date.');
+  const okTime = setFieldError(timeEl, timeErrId, /^([01]\d|2[0-3]):[0-5]\d$/.test(timeVal) ? '' : 'Please select a valid time.');
+  const okDur = setFieldError(
     durationEl,
     durationErrId,
     Number.isFinite(durationVal) && durationVal >= 1 ? '' : 'Duration must be at least 1 minute.'
   );
 
-  return valid;
+  return okDate && okTime && okDur;
 }
 
 /**
@@ -160,18 +247,35 @@ function renderSlots() {
     emptyTitle.textContent = allSlots.length === 0 ? 'No slots yet' : `No ${currentFilter} slots`;
     emptyDesc.textContent =
       allSlots.length === 0
-        ? 'Create your first booking slot above to get started.'
+        ? 'Create your first booking slot to get started.'
         : 'Try switching the filter or creating a new slot.';
     emptyState.classList.remove('hidden');
     return;
   }
 
   emptyState.classList.add('hidden');
+  const isLoggedIn = Boolean(currentUser);
+
   slotsGrid.innerHTML = visible
     .map((slot) => {
       const statusClass = slot.isBooked ? 'badge-booked' : 'badge-available';
       const statusText = slot.isBooked ? 'Booked' : 'Available';
       const toggleText = slot.isBooked ? 'Mark Available' : 'Mark Booked';
+
+      const actionsHtml = isLoggedIn
+        ? `
+          <div class="slot-actions">
+            <button type="button" class="btn btn-ghost btn-sm btn-toggle" data-action="toggle" data-id="${slot._id}">
+              ${toggleText}
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-id="${slot._id}">
+              Edit
+            </button>
+            <button type="button" class="btn btn-danger btn-sm" data-action="delete" data-id="${slot._id}">
+              Delete
+            </button>
+          </div>`
+        : '';
 
       return `
         <article class="slot-card glass" data-id="${slot._id}">
@@ -187,17 +291,7 @@ function renderSlots() {
             <span>Duration: <strong>${slot.duration} min</strong></span>
           </div>
 
-          <div class="slot-actions">
-            <button type="button" class="btn btn-ghost btn-sm btn-toggle" data-action="toggle" data-id="${slot._id}">
-              ${toggleText}
-            </button>
-            <button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-id="${slot._id}">
-              Edit
-            </button>
-            <button type="button" class="btn btn-danger btn-sm" data-action="delete" data-id="${slot._id}">
-              Delete
-            </button>
-          </div>
+          ${actionsHtml}
         </article>
       `;
     })
@@ -236,6 +330,26 @@ function escapeHtml(str) {
 }
 
 /**
+ * Restore user session on page load via GET /auth/me if a token is stored.
+ */
+async function restoreSession() {
+  const token = getToken();
+  if (!token) {
+    currentUser = null;
+    updateAuthUI();
+    return;
+  }
+
+  try {
+    const data = await apiRequest(`${AUTH_BASE}/me`, { silent401: true });
+    currentUser = data.user;
+  } catch {
+    clearAuthSession();
+  }
+  updateAuthUI();
+}
+
+/**
  * Fetch all slots from GET /slots.
  */
 async function loadSlots() {
@@ -256,7 +370,79 @@ async function loadSlots() {
 }
 
 /**
- * Create a new slot via POST /slots.
+ * Handle Login form submission.
+ */
+loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+
+  const emailVal = loginEmail.value.trim();
+  const passVal = loginPassword.value;
+
+  const okEmail = setFieldError(loginEmail, 'loginEmailError', /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal) ? '' : 'Enter a valid email.');
+  const okPass = setFieldError(loginPassword, 'loginPasswordError', passVal ? '' : 'Password is required.');
+  if (!okEmail || !okPass) return;
+
+  loginSubmitBtn.disabled = true;
+  loginSubmitBtn.textContent = 'Logging in...';
+
+  try {
+    const data = await apiRequest(`${AUTH_BASE}/login`, {
+      method: 'POST',
+      body: JSON.stringify({ email: emailVal, password: passVal }),
+    });
+    setToken(data.token);
+    currentUser = data.user;
+    loginForm.reset();
+    authModal.classList.add('hidden');
+    updateAuthUI();
+    showToast(`Welcome back, ${data.user.name}!`);
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    loginSubmitBtn.disabled = false;
+    loginSubmitBtn.textContent = 'Login';
+  }
+});
+
+/**
+ * Handle Register form submission.
+ */
+registerForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+
+  const nameVal = registerName.value.trim();
+  const emailVal = registerEmail.value.trim();
+  const passVal = registerPassword.value;
+
+  const okName = setFieldError(registerName, 'registerNameError', nameVal ? '' : 'Name is required.');
+  const okEmail = setFieldError(registerEmail, 'registerEmailError', /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal) ? '' : 'Enter a valid email.');
+  const okPass = setFieldError(registerPassword, 'registerPasswordError', passVal.length >= 6 ? '' : 'Password must be at least 6 characters.');
+  if (!okName || !okEmail || !okPass) return;
+
+  registerSubmitBtn.disabled = true;
+  registerSubmitBtn.textContent = 'Creating...';
+
+  try {
+    const data = await apiRequest(`${AUTH_BASE}/register`, {
+      method: 'POST',
+      body: JSON.stringify({ name: nameVal, email: emailVal, password: passVal }),
+    });
+    setToken(data.token);
+    currentUser = data.user;
+    registerForm.reset();
+    authModal.classList.add('hidden');
+    updateAuthUI();
+    showToast(`Account created! Welcome, ${data.user.name}.`);
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    registerSubmitBtn.disabled = false;
+    registerSubmitBtn.textContent = 'Create Account';
+  }
+});
+
+/**
+ * Create a new slot via POST /slots (protected).
  */
 createForm.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -337,7 +523,7 @@ slotsGrid.addEventListener('click', async (e) => {
 });
 
 /**
- * Save edited slot via PUT /slots/:id.
+ * Save edited slot via PUT /slots/:id (protected).
  */
 editForm.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -379,7 +565,7 @@ editForm.addEventListener('submit', async (e) => {
 });
 
 /**
- * Confirm and execute DELETE /slots/:id.
+ * Confirm and execute DELETE /slots/:id (protected).
  */
 confirmDeleteBtn.addEventListener('click', async () => {
   if (!pendingDeleteId) return;
@@ -401,6 +587,18 @@ confirmDeleteBtn.addEventListener('click', async () => {
   }
 });
 
+// Auth UI listeners
+openLoginBtn.addEventListener('click', () => openAuthModal('login'));
+openRegisterBtn.addEventListener('click', () => openAuthModal('register'));
+hintLoginBtn.addEventListener('click', () => openAuthModal('login'));
+tabLogin.addEventListener('click', () => openAuthModal('login'));
+tabRegister.addEventListener('click', () => openAuthModal('register'));
+
+logoutBtn.addEventListener('click', () => {
+  clearAuthSession();
+  showToast('Logged out successfully');
+});
+
 // Modal close handlers
 document.querySelectorAll('[data-close-modal]').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -409,7 +607,7 @@ document.querySelectorAll('[data-close-modal]').forEach((btn) => {
   });
 });
 
-[editModal, deleteModal].forEach((backdrop) => {
+[editModal, deleteModal, authModal].forEach((backdrop) => {
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) {
       backdrop.classList.add('hidden');
@@ -434,5 +632,8 @@ sortSelect.addEventListener('change', () => {
 
 refreshBtn.addEventListener('click', loadSlots);
 
-// Initial load
-loadSlots();
+// Initial load: restore session and fetch slots
+(async function init() {
+  await restoreSession();
+  await loadSlots();
+})();

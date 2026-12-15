@@ -43,10 +43,25 @@
         </div>
       </div>
 
-      <button id="refreshBtn" class="btn btn-ghost" type="button" title="Refresh slots">
-        <span class="btn-icon">&#x21bb;</span>
-        <span>Refresh</span>
-      </button>
+      <div class="header-actions">
+        <div id="authGuestControls" class="auth-controls">
+          <button id="openLoginBtn" class="btn btn-ghost" type="button">Login</button>
+          <button id="openRegisterBtn" class="btn btn-primary" type="button">Register</button>
+        </div>
+
+        <div id="authUserControls" class="auth-controls hidden">
+          <span class="user-pill">
+            <span class="user-dot" aria-hidden="true"></span>
+            <span id="currentUserName">User</span>
+          </span>
+          <button id="logoutBtn" class="btn btn-ghost" type="button">Logout</button>
+        </div>
+
+        <button id="refreshBtn" class="btn btn-ghost" type="button" title="Refresh slots">
+          <span class="btn-icon">&#x21bb;</span>
+          <span>Refresh</span>
+        </button>
+      </div>
     </header>
 
     <!-- Live Stats Bar -->
@@ -65,8 +80,14 @@
       </article>
     </section>
 
+    <!-- Login Hint Banner (shown when logged out) -->
+    <div id="authHintBanner" class="auth-hint glass hidden">
+      <span>Login to manage slots (create, edit, book, or delete).</span>
+      <button id="hintLoginBtn" type="button" class="btn btn-primary btn-sm">Login Now</button>
+    </div>
+
     <!-- Create Slot Form -->
-    <section class="create-section glass" aria-labelledby="createHeading">
+    <section id="createSection" class="create-section glass" aria-labelledby="createHeading">
       <div class="section-head">
         <h2 id="createHeading">Create New Slot</h2>
         <p class="section-sub">Add a persistent booking slot to MongoDB.</p>
@@ -210,6 +231,67 @@
         <button type="button" class="btn btn-ghost" data-close-modal="deleteModal">Cancel</button>
         <button type="button" id="confirmDeleteBtn" class="btn btn-danger">Delete Slot</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Auth Modal (Login / Register) -->
+  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal glass">
+      <div class="modal-head">
+        <h2 id="authModalTitle">Welcome Back</h2>
+        <button type="button" class="icon-close" data-close-modal="authModal" aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" id="tabLogin" class="auth-tab active" role="tab" aria-selected="true">Login</button>
+        <button type="button" id="tabRegister" class="auth-tab" role="tab" aria-selected="false">Register</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm" class="modal-form" novalidate>
+        <div class="field">
+          <label for="loginEmail">Email</label>
+          <input type="email" id="loginEmail" placeholder="you@example.com" required />
+          <span class="field-error" id="loginEmailError"></span>
+        </div>
+
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" placeholder="Enter your password" required />
+          <span class="field-error" id="loginPasswordError"></span>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="authModal">Cancel</button>
+          <button type="submit" id="loginSubmitBtn" class="btn btn-primary">Login</button>
+        </div>
+      </form>
+
+      <!-- Register Form -->
+      <form id="registerForm" class="modal-form hidden" novalidate>
+        <div class="field">
+          <label for="registerName">Name</label>
+          <input type="text" id="registerName" placeholder="Your full name" required />
+          <span class="field-error" id="registerNameError"></span>
+        </div>
+
+        <div class="field">
+          <label for="registerEmail">Email</label>
+          <input type="email" id="registerEmail" placeholder="you@example.com" required />
+          <span class="field-error" id="registerEmailError"></span>
+        </div>
+
+        <div class="field">
+          <label for="registerPassword">Password (min 6 characters)</label>
+          <input type="password" id="registerPassword" placeholder="At least 6 characters" minlength="6" required />
+          <span class="field-error" id="registerPasswordError"></span>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="authModal">Cancel</button>
+          <button type="submit" id="registerSubmitBtn" class="btn btn-primary">Create Account</button>
+        </div>
+      </form>
     </div>
   </div>
 
