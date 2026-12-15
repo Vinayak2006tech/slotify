@@ -1,6 +1,6 @@
-# Slotify — Week 2 (MongoDB + Mongoose + Web UI)
+# Slotify — Week 3 (Authentication & Protected Routes)
 
-A persistent slot-based booking system built with Node.js, Express, MongoDB (Mongoose), and a modern dark-theme glassmorphism Web UI.
+A persistent slot-based booking system built with Node.js, Express, MongoDB (Mongoose), JWT authentication, and a dark-theme glassmorphism Web UI.
 
 ## Setup Steps
 
@@ -13,7 +13,7 @@ A persistent slot-based booking system built with Node.js, Express, MongoDB (Mon
    npm install
    ```
 3. **Configure environment variables:**
-   Copy `.env.example` to `.env` and fill in your MongoDB connection string:
+   Copy `.env.example` to `.env` and fill in your values:
    ```bash
    cp .env.example .env
    ```
@@ -21,17 +21,16 @@ A persistent slot-based booking system built with Node.js, Express, MongoDB (Mon
    | :--- | :--- | :--- |
    | `PORT` | Port the Express server listens on | `3000` |
    | `MONGO_URI` | MongoDB Atlas or local connection string | `mongodb+srv://user:pass@cluster.mongodb.net/slotify` |
+   | `JWT_SECRET` | Long random secret used to sign JWTs | `your_long_random_secret_string` |
+   | `JWT_EXPIRE` | Token expiration duration | `7d` |
 
 4. **Start the server:**
-   - Production mode:
-     ```bash
-     npm start
-     ```
-   - Development mode (with auto-reload via nodemon):
-     ```bash
-     npm run dev
-     ```
-   The server connects to MongoDB first (`MongoDB connected: <host>`), then serves both the API and the Web UI at `http://localhost:3000`.
+   ```bash
+   npm start
+   # or for auto-reload:
+   npm run dev
+   ```
+   Open `http://localhost:3000` in your browser to use the Web UI.
 
 ## Project Structure
 
@@ -40,95 +39,94 @@ slotify/
 ├── config/
 │   └── db.js                         # Mongoose connection helper
 ├── models/
-│   └── Slot.js                       # Mongoose Slot schema & model
+│   ├── User.js                       # User schema with bcrypt password hashing
+│   └── Slot.js                       # Slot schema with optional createdBy ref
 ├── controllers/
+│   ├── authController.js             # Register, login, getMe, JWT helper
 │   └── slotController.js             # Async CRUD handlers & validation
 ├── routes/
-│   └── slotRoutes.js                 # /slots REST route mappings
+│   ├── auth.js                       # /auth routes
+│   └── slotRoutes.js                 # /slots routes (GET public, write routes protected)
 ├── middleware/
+│   ├── authMiddleware.js             # protect middleware (Bearer JWT verification)
 │   ├── logger.js                     # Request logger ([timestamp] METHOD URL)
 │   └── errorHandler.js               # Global JSON { message } error handler
 ├── public/
-│   ├── index.html                    # Glassmorphism Web UI
-│   ├── style.css                     # Dark theme, 3D tilt cards, animations
-│   └── app.js                        # Vanilla JS Fetch API client
+│   ├── index.html                    # Glassmorphism Web UI + Login/Register modal
+│   ├── style.css                     # Dark theme, 3D tilt cards, auth styles
+│   └── app.js                        # Vanilla JS Fetch API client with JWT storage
 ├── index.js                          # Express entrypoint
 ├── .env.example                      # Environment variable template
 ├── .gitignore                        # Excludes .env and node_modules
-├── slotify.postman_collection.json   # Postman collection for all 5 CRUD routes
+├── slotify.postman_collection.json   # Postman collection for Auth & Slot routes
 └── README.md
 ```
 
-## API Endpoints
+## Authentication Endpoints
 
-| Method | Endpoint | Description | Success | Error Codes |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api` | API health / welcome message | `200` | — |
-| `GET` | `/slots` | List all slots sorted by date & time | `200` | `500` |
-| `GET` | `/slots/:id` | Get a single slot by ObjectId | `200` | `400`, `404` |
-| `POST` | `/slots` | Create a new slot | `201` | `400` |
-| `PUT` | `/slots/:id` | Update slot fields or booking status | `200` | `400`, `404` |
-| `DELETE` | `/slots/:id` | Delete a slot by ObjectId | `200` | `400`, `404` |
+| Method | Endpoint | Auth | Description | Success | Error Codes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/auth/register` | Public | Register user & return JWT | `201` | `400`, `409` |
+| `POST` | `/auth/login` | Public | Login & return JWT | `200` | `400`, `401` |
+| `GET` | `/auth/me` | Bearer JWT | Get logged-in user profile | `200` | `401` |
 
-### Sample Requests & Responses
+### Auth Sample Requests & Responses
 
-- **Create a Slot (`POST /slots`):**
+- **Register (`POST /auth/register`):**
   ```bash
-  curl -X POST http://localhost:3000/slots \
+  curl -X POST http://localhost:3000/auth/register \
     -H "Content-Type: application/json" \
-    -d '{"date":"2026-12-20","time":"10:00","duration":30}'
+    -d '{"name":"Alex","email":"alex@example.com","password":"password123"}'
   ```
   Response (`201 Created`):
   ```json
   {
-    "_id": "675d1a2b3c4d5e6f7a8b9c0d",
-    "date": "2026-12-20",
-    "time": "10:00",
-    "duration": 30,
-    "isBooked": false,
-    "createdAt": "2026-12-14T16:58:00.000Z"
+    "user": {
+      "id": "675e2b3c4d5e6f7a8b9c0d1e",
+      "name": "Alex",
+      "email": "alex@example.com"
+    },
+    "token": "<JWT_TOKEN>"
   }
   ```
 
-- **Update a Slot (`PUT /slots/:id`):**
+- **Login (`POST /auth/login`):**
   ```bash
-  curl -X PUT http://localhost:3000/slots/675d1a2b3c4d5e6f7a8b9c0d \
+  curl -X POST http://localhost:3000/auth/login \
     -H "Content-Type: application/json" \
-    -d '{"isBooked":true,"duration":45}'
+    -d '{"email":"alex@example.com","password":"password123"}'
   ```
   Response (`200 OK`):
   ```json
   {
-    "_id": "675d1a2b3c4d5e6f7a8b9c0d",
-    "date": "2026-12-20",
-    "time": "10:00",
-    "duration": 45,
-    "isBooked": true,
-    "createdAt": "2026-12-14T16:58:00.000Z"
+    "user": {
+      "id": "675e2b3c4d5e6f7a8b9c0d1e",
+      "name": "Alex",
+      "email": "alex@example.com"
+    },
+    "token": "<JWT_TOKEN>"
   }
   ```
 
-- **Delete a Slot (`DELETE /slots/:id`):**
+- **Current User (`GET /auth/me`):**
   ```bash
-  curl -X DELETE http://localhost:3000/slots/675d1a2b3c4d5e6f7a8b9c0d
-  ```
-  Response (`200 OK`):
-  ```json
-  {
-    "message": "Slot deleted successfully",
-    "slot": {
-      "_id": "675d1a2b3c4d5e6f7a8b9c0d",
-      "date": "2026-12-20",
-      "time": "10:00",
-      "duration": 45,
-      "isBooked": true
-    }
-  }
+  curl http://localhost:3000/auth/me \
+    -H "Authorization: Bearer <JWT_TOKEN>"
   ```
 
-## UI Screenshots
+## Slot Endpoints
 
-> Open `http://localhost:3000` in your browser to view the Slotify Web UI:
-> - **Dashboard & Stats Bar:** Live Total, Available, and Booked counters.
-> - **Create Slot Form:** Date picker, time picker, duration input, and inline validation.
-> - **3D Glassmorphism Slot Cards:** Status badges, one-click Booked/Available toggle, Edit modal, and Delete confirmation modal.
+| Method | Endpoint | Auth | Description | Success | Error Codes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/slots` | Public | List all slots sorted by date & time | `200` | `500` |
+| `GET` | `/slots/:id` | Public | Get a single slot by ObjectId | `200` | `400`, `404` |
+| `POST` | `/slots` | Bearer JWT | Create a new slot | `201` | `400`, `401` |
+| `PUT` | `/slots/:id` | Bearer JWT | Update slot fields or booking status | `200` | `400`, `401`, `404` |
+| `DELETE` | `/slots/:id` | Bearer JWT | Delete a slot by ObjectId | `200` | `400`, `401`, `404` |
+
+## Using the Bearer Token in Postman
+
+1. Import `slotify.postman_collection.json` into Postman.
+2. Run **Register** or **Login** and copy the `token` value from the JSON response.
+3. Open the collection's **Variables** tab and paste the token into the `token` variable (or set **Authorization → Type: Bearer Token** on a request and paste `{{token}}`).
+4. Protected requests (`GET /auth/me`, `POST /slots`, `PUT /slots/:id`, `DELETE /slots/:id`) will automatically send `Authorization: Bearer {{token}}`.

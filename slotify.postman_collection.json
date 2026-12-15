@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Slotify API (Week 2 - MongoDB)",
-    "description": "Postman collection for all 5 Slotify CRUD routes backed by MongoDB and Mongoose.",
+    "name": "Slotify API (Week 3 - Auth + MongoDB)",
+    "description": "Postman collection for Slotify Auth (/auth/register, /auth/login, /auth/me) and Slot CRUD routes.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -10,113 +10,160 @@
       "value": "http://localhost:3000"
     },
     {
+      "key": "token",
+      "value": ""
+    },
+    {
       "key": "slotId",
-      "value": "675d1a2b3c4d5e6f7a8b9c0d"
+      "value": ""
     }
   ],
   "item": [
     {
-      "name": "API Health Check",
-      "request": {
-        "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/api",
-          "host": ["{{baseUrl}}"],
-          "path": ["api"]
-        }
-      }
-    },
-    {
-      "name": "Get All Slots (200)",
-      "request": {
-        "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/slots",
-          "host": ["{{baseUrl}}"],
-          "path": ["slots"]
-        }
-      }
-    },
-    {
-      "name": "Get Slot by ID (200)",
-      "request": {
-        "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/slots/{{slotId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["slots", "{{slotId}}"]
-        }
-      }
-    },
-    {
-      "name": "Get Slot by ID - Invalid ObjectId (400)",
-      "request": {
-        "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/slots/invalid-id",
-          "host": ["{{baseUrl}}"],
-          "path": ["slots", "invalid-id"]
-        }
-      }
-    },
-    {
-      "name": "Create Slot (201)",
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"date\": \"2026-12-20\",\n  \"time\": \"10:00\",\n  \"duration\": 30\n}"
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register User (201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Alex\",\n  \"email\": \"alex@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "register"]
+            }
+          }
         },
-        "url": {
-          "raw": "{{baseUrl}}/slots",
-          "host": ["{{baseUrl}}"],
-          "path": ["slots"]
-        }
-      }
-    },
-    {
-      "name": "Create Slot - Validation Error (400)",
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"date\": \"2026-02-30\",\n  \"time\": \"25:00\",\n  \"duration\": 0\n}"
+        {
+          "name": "Login User (200)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"alex@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            }
+          }
         },
-        "url": {
-          "raw": "{{baseUrl}}/slots",
-          "host": ["{{baseUrl}}"],
-          "path": ["slots"]
+        {
+          "name": "Get Current User (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            }
+          }
         }
-      }
+      ]
     },
     {
-      "name": "Update Slot (200)",
-      "request": {
-        "method": "PUT",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"isBooked\": true,\n  \"duration\": 45\n}"
+      "name": "Slots",
+      "item": [
+        {
+          "name": "Get All Slots (200 - Public)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/slots",
+              "host": ["{{baseUrl}}"],
+              "path": ["slots"]
+            }
+          }
         },
-        "url": {
-          "raw": "{{baseUrl}}/slots/{{slotId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["slots", "{{slotId}}"]
+        {
+          "name": "Get Slot by ID (200 - Public)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/slots/{{slotId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["slots", "{{slotId}}"]
+            }
+          }
+        },
+        {
+          "name": "Create Slot (201 - Protected)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2026-12-20\",\n  \"time\": \"10:00\",\n  \"duration\": 30\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/slots",
+              "host": ["{{baseUrl}}"],
+              "path": ["slots"]
+            }
+          }
+        },
+        {
+          "name": "Create Slot Without Token (401)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2026-12-21\",\n  \"time\": \"11:00\",\n  \"duration\": 30\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/slots",
+              "host": ["{{baseUrl}}"],
+              "path": ["slots"]
+            }
+          }
+        },
+        {
+          "name": "Update Slot (200 - Protected)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isBooked\": true,\n  \"duration\": 45\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/slots/{{slotId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["slots", "{{slotId}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete Slot (200 - Protected)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/slots/{{slotId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["slots", "{{slotId}}"]
+            }
+          }
         }
-      }
-    },
-    {
-      "name": "Delete Slot (200)",
-      "request": {
-        "method": "DELETE",
-        "url": {
-          "raw": "{{baseUrl}}/slots/{{slotId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["slots", "{{slotId}}"]
-        }
-      }
+      ]
     }
   ]
 }
